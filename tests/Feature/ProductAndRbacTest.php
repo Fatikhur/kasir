@@ -8,6 +8,8 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -105,5 +107,39 @@ class ProductAndRbacTest extends TestCase
         $this->get(route('users.index'))->assertOk();
         $this->get(route('audit-logs.index'))->assertOk();
         $this->get(route('settings.index'))->assertOk();
+    }
+
+    public function test_admin_can_upload_product_image_and_rejects_invalid_file(): void
+    {
+        Storage::fake('public');
+
+        $admin = User::factory()->create(['role' => UserRole::Admin, 'is_active' => true]);
+        $this->actingAs($admin);
+
+        // File non-gambar harus ditolak dengan error validasi
+        $badFile = UploadedFile::fake()->create('dokumen.pdf', 100, 'application/pdf');
+        Livewire::test(ProductManager::class)
+            ->call('openCreateModal')
+            ->set('image', $badFile)
+            ->assertHasErrors(['image']);
+
+        // File gambar valid harus tersimpan di disk public/products
+        $validImage = UploadedFile::fake()->image('minuman.jpg', 300, 300);
+        Livewire::test(ProductManager::class)
+            ->call('openCreateModal')
+            ->set('name', 'Kopi Botol')
+            ->set('sku', 'MIN-IMG-01')
+            ->set('cost_price', 4000)
+            ->set('selling_price', 7000)
+            ->set('stock', 10)
+            ->set('min_stock', 2)
+            ->set('unit', 'botol')
+            ->set('image', $validImage)
+            ->call('saveProduct')
+            ->assertHasNoErrors();
+
+        $product = Product::query()->where('sku', 'MIN-IMG-01')->firstOrFail();
+        $this->assertNotNull($product->image_path);
+        Storage::disk('public')->assertExists($product->image_path);
     }
 }
