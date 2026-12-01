@@ -182,10 +182,65 @@
                             <input type="number" min="0" wire:model="min_stock" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums">
                         </div>
 
-                        <div class="sm:col-span-2">
-                            <label class="block text-xs font-medium text-slate-700 mb-1">Foto Produk (Opsional)</label>
-                            <input type="file" wire:model="image" accept="image/*" class="w-full text-sm text-slate-600">
-                            @error('image') <p class="text-xs text-rose-600 mt-1">{{ $message }}</p> @enderror
+                        <div class="sm:col-span-2"
+                             x-data="{ isUploading: false, progress: 0, uploadFailed: false }"
+                             x-on:livewire-upload-start="isUploading = true; progress = 0; uploadFailed = false"
+                             x-on:livewire-upload-finish="isUploading = false; progress = 100"
+                             x-on:livewire-upload-cancel="isUploading = false; progress = 0"
+                             x-on:livewire-upload-error="isUploading = false; progress = 0; uploadFailed = true"
+                             x-on:livewire-upload-progress="progress = $event.detail.progress">
+                            <label class="block text-xs font-medium text-slate-700 mb-1">
+                                Foto Produk (Opsional — JPG, PNG, WEBP, maks. 5MB)
+                            </label>
+
+                            <div class="flex items-start gap-3">
+                                @if($image && !$errors->has('image'))
+                                    <img src="{{ $image->temporaryUrl() }}" alt="Preview Foto Baru"
+                                         class="w-16 h-16 rounded-lg object-cover border border-emerald-300 shrink-0">
+                                @elseif($existingImagePath)
+                                    <img src="{{ asset('storage/'.$existingImagePath) }}" alt="Foto Produk Saat Ini"
+                                         class="w-16 h-16 rounded-lg object-cover border border-slate-200 shrink-0">
+                                @endif
+
+                                <div class="flex-1 space-y-2">
+                                    <input type="file" wire:model="image" accept="image/jpeg,image/png,image/webp,image/gif"
+                                           class="block w-full text-sm text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-slate-300 file:text-xs file:font-medium file:bg-slate-50 file:text-slate-700 hover:file:bg-slate-100 cursor-pointer">
+
+                                    <!-- Status Sedang Mengupload -->
+                                    <div x-show="isUploading" style="display: none;" class="space-y-1">
+                                        <div class="flex items-center justify-between text-xs text-amber-700 font-medium">
+                                            <span>Sedang mengupload gambar...</span>
+                                            <span x-text="progress + '%'"></span>
+                                        </div>
+                                        <div class="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
+                                            <div class="bg-emerald-600 h-1.5 rounded-full transition-all duration-150" :style="'width: ' + progress + '%'"></div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Peringatan Gagal Upload dari Jaringan/Server -->
+                                    <div x-show="uploadFailed" style="display: none;"
+                                         class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                                        <strong>Upload gambar gagal.</strong> Pastikan ukuran file maksimal 5MB dan formatnya JPG, PNG, WEBP, atau GIF, lalu coba pilih ulang file.
+                                    </div>
+
+                                    <!-- Status Berhasil Upload & Siap Disimpan -->
+                                    @if($image && !$errors->has('image'))
+                                        <div x-show="!isUploading && !uploadFailed"
+                                             class="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs text-emerald-800">
+                                            <span>Gambar berhasil diupload dan siap disimpan.</span>
+                                            <button type="button" wire:click="removeSelectedImage" class="font-medium text-rose-600 hover:underline cursor-pointer ml-2">
+                                                Hapus
+                                            </button>
+                                        </div>
+                                    @endif
+
+                                    @error('image')
+                                        <div class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                                            <strong>Gagal upload:</strong> {{ $message }}
+                                        </div>
+                                    @enderror
+                                </div>
+                            </div>
                         </div>
 
                         <div class="sm:col-span-2">
@@ -202,8 +257,12 @@
                             Batal
                         </button>
                         <button type="submit"
-                                class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium cursor-pointer">
-                            Simpan Produk
+                                wire:loading.attr="disabled"
+                                wire:target="image, saveProduct"
+                                class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-medium cursor-pointer">
+                            <span wire:loading.remove wire:target="image, saveProduct">Simpan Produk</span>
+                            <span wire:loading wire:target="image">Menunggu Upload Gambar...</span>
+                            <span wire:loading wire:target="saveProduct">Menyimpan...</span>
                         </button>
                     </div>
                 </form>

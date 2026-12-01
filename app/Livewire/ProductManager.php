@@ -56,6 +56,10 @@ class ProductManager extends Component
 
     public $image = null;
 
+    public ?string $existingImagePath = null;
+
+    public ?string $uploadError = null;
+
     // Category Modal
     public bool $showCategoryModal = false;
 
@@ -107,8 +111,31 @@ class ProductManager extends Component
         $this->unit = $product->unit;
         $this->is_active = $product->is_active;
         $this->image = null;
+        $this->existingImagePath = $product->image_path;
+        $this->uploadError = null;
 
         $this->showProductModal = true;
+    }
+
+    public function updatedImage(): void
+    {
+        $this->uploadError = null;
+        $this->resetErrorBag('image');
+
+        $this->validateOnly('image', [
+            'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120'],
+        ], [
+            'image.image' => 'File yang dipilih bukan gambar yang valid.',
+            'image.mimes' => 'Format gambar harus JPG, JPEG, PNG, WEBP, atau GIF.',
+            'image.max' => 'Ukuran gambar terlalu besar (maksimal 5MB).',
+        ]);
+    }
+
+    public function removeSelectedImage(): void
+    {
+        $this->image = null;
+        $this->uploadError = null;
+        $this->resetErrorBag('image');
     }
 
     public function saveProduct(StockService $stockService): void
@@ -126,15 +153,16 @@ class ProductManager extends Component
             'min_stock' => ['required', 'integer', 'min:0'],
             'unit' => ['required', 'string', 'max:30'],
             'is_active' => ['boolean'],
-            'image' => ['nullable', 'image', 'max:2048'],
+            'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120'],
         ], [
             'name.required' => 'Nama produk wajib diisi.',
             'sku.required' => 'SKU wajib diisi.',
             'sku.unique' => 'SKU sudah digunakan oleh produk lain.',
             'barcode.unique' => 'Barcode sudah digunakan oleh produk lain.',
             'selling_price.required' => 'Harga jual wajib diisi.',
-            'image.image' => 'File harus berupa gambar.',
-            'image.max' => 'Ukuran gambar maksimal 2MB.',
+            'image.image' => 'File yang dipilih bukan gambar yang valid.',
+            'image.mimes' => 'Format gambar harus JPG, JPEG, PNG, WEBP, atau GIF.',
+            'image.max' => 'Ukuran gambar terlalu besar (maksimal 5MB).',
         ]);
 
         $barcode = trim((string) ($validated['barcode'] ?? '')) ?: null;
@@ -152,7 +180,20 @@ class ProductManager extends Component
         ];
 
         if ($this->image) {
-            $data['image_path'] = $this->image->store('products', 'public');
+            try {
+                $storedPath = $this->image->store('products', 'public');
+                if (! $storedPath) {
+                    $this->addError('image', 'Gagal menyimpan file gambar ke penyimpanan server.');
+
+                    return;
+                }
+                $data['image_path'] = $storedPath;
+            } catch (\Throwable $e) {
+                report($e);
+                $this->addError('image', 'Upload gambar gagal: '.$e->getMessage());
+
+                return;
+            }
         }
 
         if ($this->editingProductId) {
@@ -351,6 +392,8 @@ class ProductManager extends Component
         $this->unit = 'pcs';
         $this->is_active = true;
         $this->image = null;
+        $this->existingImagePath = null;
+        $this->uploadError = null;
         $this->resetValidation();
     }
 
